@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-gray-800">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Options Strike Finder & Calculator</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom slider styles to match the dark theme */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #374151; /* gray-700 */
+            border-radius: 9999px;
+            outline: none;
+            opacity: 0.9;
+            transition: opacity .2s;
+        }
+        input[type="range"]:hover {
+            opacity: 1;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6; /* blue-500 */
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #3b82f6; /* blue-500 */
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+        }
+         /* Custom radio button styles */
+        input[type="radio"] {
+            display: none;
+        }
+        input[type="radio"] + label {
+            display: inline-block;
+            cursor: pointer;
+            padding: 8px 16px;
+            border-radius: 9999px;
+            background-color: #4B5563; /* gray-600 */
+            color: #D1D5DB; /* gray-300 */
+            border: 2px solid #4B5563; /* gray-600 */
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+        input[type="radio"]:checked + label {
+            background-color: #3b82f6; /* blue-500 */
+            color: #ffffff; /* white */
+            border-color: #3b82f6; /* blue-500 */
+        }
+        /* Style for the hidden error box */
+        #apiErrorBox {
+            display: none; /* Hidden by default */
+        }
+        #scannerResults {
+            display: none; /* Hidden by default */
+        }
+        #underlyingPriceBox {
+             display: none; /* Hidden by default */
+        }
+    </style>
+</head>
+<body class="h-full flex items-center justify-center p-4 text-gray-200">
+
+    <div class="bg-gray-900 p-6 sm:p-8 rounded-lg shadow-2xl w-full max-w-lg">
+        
+        <h1 class="text-2xl font-bold text-center mb-6">0DTE Strike Finder</h1>
+
+        <!-- SECTION 1: 0DTE STRIKE FINDER -->
+        <div class="bg-gray-800 rounded-lg p-4 mb-6 border border-gray-700">
+            <h2 class="text-lg font-semibold text-center mb-4 text-blue-400">1. Find Strikes by Price</h2>
+            
+            <!-- API Error Box -->
+            <div id="apiErrorBox" class="bg-red-900 border border-red-600 rounded-lg p-4 mb-4 text-sm text-red-100">
+                <h3 class="font-bold text-lg mb-2" id="apiErrorTitle">API Call Failed</h3>
+                <p class="mb-2" id="apiErrorP1">The request to the Polygon API was <span class="font-bold">blocked by your browser's security rules (CORS policy)</span>. This is a fundamental web security feature.</p>
+                <p id="apiErrorP2">To see the proof, open your browser's Developer Console (F12) and look at the error log. You cannot call a live API from a local HTML file.</p>
+            </div>
+            
+            <!-- Scanner Results Box (Hidden) -->
+            <div id="scannerResults" class="bg-green-900 border border-green-600 rounded-lg p-4 mb-4 text-sm text-green-100">
+                <h3 class="font-bold text-lg mb-2">Scan Succeeded!</h3>
+                <p class="mb-2">Found the best matching contracts. Prices and strikes are auto-filled below.</p>
+                <!-- More details will be injected here by the script -->
+                <div id="scannerResultsText" class="space-y-2 mt-2 font-mono text-xs"></div>
+            </div>
+            
+            <!-- Underlying Price Box (Hidden) -->
+            <div id="underlyingPriceBox" class="bg-indigo-900 border border-indigo-600 rounded-lg p-3 mb-4 text-sm text-indigo-100 text-center">
+                <span class="font-bold" id="underlyingTicker">SPX</span> Last Price (For Display Only): 
+                <span class="font-bold text-xl" id="underlyingPrice">0.00</span>
+            </div>
+
+
+            <div class="space-y-4">
+                <div>
+                    <label for="apiKey" class="block text-sm font-medium text-gray-400">Polygon API Key</label>
+                    <input type="password" id="apiKey" placeholder="Paste your API key here" class="mt-1 w-full bg-gray-700 border-gray-600 rounded-md text-white p-2 shadow-inner">
+                </div>
+                <div>
+                    <label for="ticker" class="block text-sm font-medium text-gray-400">Ticker</label>
+                    <input type="text" id="ticker" value="SPX" class="mt-1 w-full bg-gray-700 border-gray-600 rounded-md text-white p-2 shadow-inner">
+                </div>
+                
+                <!-- Target Price Per Contract (The "Yield" Slider) -->
+                <div>
+                    <label for="targetPrice" class="block text-sm font-medium text-gray-400">
+                        Target Price Per Contract: <span id="targetPriceLabel" class="font-bold text-blue-400">$1.05</span>
+                    </label>
+                    <input type="range" id="targetPrice" min="0" max="10" value="1.05" step="0.05" class="mt-2 w-full">
+                </div>
+                
+                <!-- Search Filter (The Radio Buttons) -->
+                <div class="text-center space-x-2">
+                    <input type="radio" id="filterClosest" name="searchFilter" value="closest" checked>
+                    <label for="filterClosest" class="radio-label">Closest</label>
+                    
+                    <input type="radio" id="filterBelow" name="searchFilter" value="below">
+                    <label for="filterBelow" class="radio-label">Below</label>
+                    
+                    <input type="radio" id="filterAbove" name="searchFilter" value="above">
+                    <label for="filterAbove" class="radio-label">Above</label>
+                </div>
+                
+                <button id="fetchButton" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-md transition duration-200">
+                    Find 0DTE Options
+                </button>
+            </div>
+        </div>
+
+        <!-- Horizontal Divider -->
+        <hr class="border-gray-700 my-6">
+
+        <!-- SECTION 2: QUANTITY CALCULATOR -->
+        <h2 class="text-lg font-semibold text-center mb-4 text-green-400">2. Quantity Calculator</h2>
+        
+        <!-- Inputs Section -->
+        <div class="space-y-4">
+            <!-- Target Credit Per Side (The "Side" Field) -->
+            <div>
+                <label for="targetPerSide" class="block text-sm font-medium text-gray-400">
+                    Target Credit Per Side ($)
+                </label>
+                <input type="number" id="targetPerSide" value="2324" step="1" class="mt-1 w-full bg-gray-700 border-gray-600 rounded-md text-white p-2 shadow-inner" placeholder="e.g., 2324 (for $2,324)">
+                <p class="text-xs text-gray-500 mt-1">From your image, "Side: 23.24" likely means $2,324.</p>
+            </div>
+
+            <!-- Prices & Strikes (Manually Enter) -->
+            <div class="flex space-x-4">
+                <div class="w-1/3">
+                    <label for="putStrike" class="block text-sm font-medium text-gray-400">Put Strike</label>
+                    <input type="number" id="putStrike" value="4535" class="mt-1 w-full bg-gray-700 border-gray-600 rounded-md text-white p-2 shadow-inner">
+                </div>
+                <div class="w-2/3">
+                    <label for="putPrice" class="block text-sm font-medium text-gray-400">Put Price $</label>
+                    <input type="number" id="putPrice" value="2.15" step="0.01" class="mt-1 w-full bg-gray-700 border-gray-600 rounded-md text-white p-2 shadow-inner">
+                </div>
+            </div>
+            <div class="flex space-x-4">
+                <div class="w-1/3">
+                    <label for="callStrike" class="block text-sm font-medium text-gray-400">Call Strike</label>
+                    <input type="number" id="callStrike" value="4535" class="mt-1 w-full bg-gray-700 border-gray-600 rounded-md text-white p-2 shadow-inner">
+                </div>
+                <div class="w-2/3">
+                    <label for="callPrice" class="block text-sm font-medium text-gray-400">Call Price $</label>
+                    <input type="number" id="callPrice" value="3.00" step="0.01" class="mt-1 w-full bg-gray-700 border-gray-600 rounded-md text-white p-2 shadow-inner">
+                </div>
+            </div>
+        </div>
+
+        <!-- Horizontal Divider -->
+        <hr class="border-gray-700 my-6">
+
+        <!-- Results Section -->
+        <h2 class="text-xl font-semibold text-center mb-4">Calculated Position</h2>
+        <div class="flex space-x-4">
+            <!-- Put Results -->
+            <div class="w-1/2 bg-gray-800 p-4 rounded-lg text-center shadow-md">
+                <div id="putStrikeOutput" class="text-sm text-red-400 font-medium">PUTS @ 4535</div>
+                <div id="putQtyOutput" class="text-3xl font-bold">108</div>
+                <div class="text-xs text-gray-400">Quantity</div>
+                <div id="putCreditOutput" class="mt-2 text-lg text-green-400 font-mono">$23,220.00</div>
+                <div class="text-xs text-gray-400">Actual Credit</div>
+            </div>
+            <!-- Call Results -->
+            <div class="w-1/2 bg-gray-800 p-4 rounded-lg text-center shadow-md">
+                <div id="callStrikeOutput" class="text-sm text-green-400 font-medium">CALLS @ 4535</div>
+                <div id="callQtyOutput" class="text-3xl font-bold">77</div>
+                <div class="text-xs text-gray-400">Quantity</div>
+                <div id="callCreditOutput" class="mt-2 text-lg text-green-400 font-mono">$23,100.00</div>
+                <div class="text-xs text-gray-400">Actual Credit</div>
+            </div>
+        </div>
+
+        <!-- Totals -->
+        <div class="mt-6 text-center">
+            <div class="text-lg text-gray-400">Actual Total Credit</div>
+            <div id="totalCreditOutput" class="text-4xl font-extrabold text-green-400 font-mono">$46,320.00</div>
+            <div id="ratioOutput" class="mt-2 text-md text-blue-300 font-medium">108 Puts : 77 Calls</div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Get all DOM elements ---
+        // Section 1: Scanner
+        const apiKeyInput = document.getElementById('apiKey');
+        const tickerInput = document.getElementById('ticker');
+        const targetPriceInput = document.getElementById('targetPrice');
+        const targetPriceLabel = document.getElementById('targetPriceLabel');
+        const fetchButton = document.getElementById('fetchButton');
+        const apiErrorBox = document.getElementById('apiErrorBox');
+        const scannerResults = document.getElementById('scannerResults');
+        const scannerResultsText = document.getElementById('scannerResultsText');
+        const underlyingPriceBox = document.getElementById('underlyingPriceBox');
+        const underlyingTicker = document.getElementById('underlyingTicker');
+        const underlyingPrice = document.getElementById('underlyingPrice');
+        
+        // Section 2: Calculator
+        const targetPerSideInput = document.getElementById('targetPerSide');
+        const putStrikeInput = document.getElementById('putStrike');
+        const putPriceInput = document.getElementById('putPrice');
+        const callStrikeInput = document.getElementById('callStrike');
+        const callPriceInput = document.getElementById('callPrice');
+
+        // Section 3: Results
+        const putStrikeOutput = document.getElementById('putStrikeOutput');
+        const putQtyOutput = document.getElementById('putQtyOutput');
+        const putCreditOutput = document.getElementById('putCreditOutput');
+        const callStrikeOutput = document.getElementById('callStrikeOutput');
+        const callQtyOutput = document.getElementById('callQtyOutput');
+        const callCreditOutput = document.getElementById('callCreditOutput');
+        const totalCreditOutput = document.getElementById('totalCreditOutput');
+        const ratioOutput = document.getElementById('ratioOutput');
+
+        // --- Helper function to get today's date ---
+        function getTodaysDateYYYYMMDD() {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0'); // January is 0!
+            const dd = String(today.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+        
+        // --- API Fetch Logic ---
+        async function fetchPrices() {
+            // 1. Get all inputs
+            const apiKey = apiKeyInput.value;
+            const ticker = tickerInput.value.toUpperCase();
+            const expiration = getTodaysDateYYYYMMDD(); // Automatically get today's date
+            
+            // Get scanner inputs
+            const targetPrice = parseFloat(targetPriceInput.value);
+            const searchFilter = document.querySelector('input[name="searchFilter"]:checked').value;
+            
+            // This is the *correct* "Option Chain" endpoint.
+            // It gets all strikes and their last quotes in one call.
+            let url = `https://api.polygon.io/v3/snapshot/options/${ticker}?expiration_date=${expiration}&apiKey=${apiKey}&limit=100`;
+
+            // Show loading state
+            fetchButton.textContent = "Scanning... This may take a moment...";
+            fetchButton.disabled = true;
+            apiErrorBox.style.display = 'none';
+            scannerResults.style.display = 'none';
+            underlyingPriceBox.style.display = 'none';
+            
+            let allContracts = [];
+            let underlyingAssetInfo = null; // To store the underlying asset info
+
+            try {
+                // --- Handle Pagination ---
+                while (url) {
+                    const response = await fetch(url);
+                    
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(`Polygon API Error: ${response.status} ${response.statusText}. ${errorData.error || ''}`);
+                    }
+                    
+                    const data = await response.json();
+
+                    if (data.results) { 
+                        allContracts.push(...data.results);
+                        
+                        // Grab underlying asset info (it's repeated, just grab it once)
+                        if (!underlyingAssetInfo && data.results.length > 0 && data.results[0].underlying_asset) {
+                            underlyingAssetInfo = data.results[0].underlying_asset;
+                        }
+                    }
+                    
+                    // Prepare next URL. Must add API key as it's not included in next_url
+                    url = data.next_url ? `${data.next_url}&apiKey=${apiKey}` : null;
+                }
+                
+                if (allContracts.length === 0) {
+                     throw new Error("API returned 0 contracts. Check ticker/date.");
+                }
+                
+                const allPuts = allContracts.filter(c => c.details.contract_type === 'put' && c.last_quote && c.last_quote.bid > 0);
+                const allCalls = allContracts.filter(c => c.details.contract_type === 'call' && c.last_quote && c.last_quote.bid > 0);
+                
+                if (allPuts.length === 0) throw new Error(`No Puts with a bid price > 0 were found.`);
+                if (allCalls.length === 0) throw new Error(`No Calls with a bid price > 0 were found.`);
+
+
+                // --- GET CURRENT UNDERLYING PRICE (with Fallback) ---
+                // *** THIS IS FOR DISPLAY ONLY ***
+                let currentPrice = null;
+                let priceSource = "N/A";
+                
+                if (underlyingAssetInfo && underlyingAssetInfo.price) {
+                    currentPrice = underlyingAssetInfo.price;
+                    priceSource = "(Live)";
+                } else {
+                    // Fallback: Calculate ATM strike manually
+                    let minPremiumDiff = Infinity;
+                    let atmStrike = -1;
+                    
+                    for (const put of allPuts) {
+                        const call = allCalls.find(c => c.details.strike_price === put.details.strike_price);
+                        if (put && call) {
+                            const premiumDiff = Math.abs(put.last_quote.bid - call.last_quote.bid);
+                            if (premiumDiff < minPremiumDiff) {
+                                minPremiumDiff = premiumDiff;
+                                atmStrike = put.details.strike_price;
+                            }
+                        }
+                    }
+                    
+                    if (atmStrike !== -1) {
+                         currentPrice = atmStrike; // Use the calculated ATM strike as the price
+                         priceSource = "(Calculated ATM)";
+                    } else {
+                        // Could not find price, but we don't need it for the scan, so just log it.
+                        console.warn("Could not determine underlying price for display.");
+                    }
+                }
+                
+                // Show Underlying Price Box (if we found a price)
+                if (currentPrice) {
+                    underlyingTicker.textContent = ticker;
+                    underlyingPrice.textContent = `${currentPrice.toFixed(2)} ${priceSource}`;
+                    underlyingPriceBox.style.display = 'block';
+                }
+
+                
+                // --- FINAL, CORRECT SCANNER LOGIC (SPX Price NOT Used) ---
+                let bestPut = null;
+                let bestCall = null;
+
+                if (searchFilter === 'closest') {
+                    // Find the put and call with the absolute minimum difference from the target price
+                    let minPutDiff = Infinity;
+                    let minCallDiff = Infinity;
+                    
+                    for (const put of allPuts) {
+                        const diff = Math.abs(put.last_quote.bid - targetPrice);
+                        if (diff < minPutDiff) {
+                            minPutDiff = diff;
+                            bestPut = put;
+                        }
+                    }
+                    for (const call of allCalls) {
+                        const diff = Math.abs(call.last_quote.bid - targetPrice);
+                        if (diff < minCallDiff) {
+                            minCallDiff = diff;
+                            bestCall = call;
+                        }
+                    }
+                } else if (searchFilter === 'above') {
+                    // Find the put and call with the smallest price *at or above* the target
+                    let minPutDiff = Infinity;
+                    let minCallDiff = Infinity;
+                    
+                    for (const put of allPuts) {
+                        const diff = put.last_quote.bid - targetPrice; // e.g., (0.80) - 0.8 = 0
+                        if (diff >= 0 && diff < minPutDiff) { // Must be positive or zero, and the smallest
+                            minPutDiff = diff;
+                            bestPut = put;
+                        }
+                    }
+                    for (const call of allCalls) {
+                        const diff = call.last_quote.bid - targetPrice; // e.g., (1.00) - 0.8 = 0.2
+                        if (diff >= 0 && diff < minCallDiff) {
+                            minCallDiff = diff;
+                            bestCall = call;
+                        }
+                    }
+                } else if (searchFilter === 'below') {
+                    // Find the put and call with the smallest price *at or below* the target
+                    let minPutDiff = Infinity;
+                    let minCallDiff = Infinity;
+                    
+                    for (const put of allPuts) {
+                        const diff = targetPrice - put.last_quote.bid; // e.g., 1.05 - 1.00 = 0.05
+                        if (diff >= 0 && diff < minPutDiff) { // Must be positive or zero, and the smallest
+                            minPutDiff = diff;
+                            bestPut = put;
+                        }
+                    }
+                    for (const call of allCalls) {
+                        const diff = targetPrice - call.last_quote.bid;
+                        if (diff >= 0 && diff < minCallDiff) {
+                            minCallDiff = diff;
+                            bestCall = call;
+                        }
+                    }
+                }
+                // --- End of filter logic ---
+
+
+                // --- After loop, check if we found a match ---
+                if (bestPut && bestCall) {
+                    const putPrice = bestPut.last_quote.bid;
+                    const callPrice = bestCall.last_quote.bid;
+
+                    // We found one! Auto-populate Section 2
+                    putStrikeInput.value = bestPut.details.strike_price;
+                    putPriceInput.value = putPrice.toFixed(2);
+                    callStrikeInput.value = bestCall.details.strike_price;
+                    callPriceInput.value = callPrice.toFixed(2);
+                    
+                    // Show success and MORE DETAILS
+                    scannerResults.style.display = 'block';
+                    const putDelta = bestPut.greeks ? (bestPut.greeks.delta || 'N/A') : 'N/A';
+                    const callDelta = bestCall.greeks ? (bestCall.greeks.delta || 'N/A') : 'N/A';
+                    
+                    scannerResultsText.innerHTML = `
+                        <p class="text-red-300">PUT: ${bestPut.details.strike_price} @ $${putPrice.toFixed(2)} (Bid Sz: ${bestPut.last_quote.bid_size}, D: ${putDelta})</p>
+                        <p class="text-green-300">CALL: ${bestCall.details.strike_price} @ $${callPrice.toFixed(2)} (Bid Sz: ${bestCall.last_quote.bid_size}, D: ${callDelta})</p>
+                    `;
+
+                    // Re-run the calculator
+                    calculate();
+
+                } else {
+                    // No match found
+                    let errorMsg = `No contracts found matching your criteria (Filter: ${searchFilter}, Target: $${targetPrice}). Try a different target or filter.`;
+                    throw new Error(errorMsg);
+                }
+
+                fetchButton.textContent = "Find 0DTE Options";
+                fetchButton.disabled = false;
+
+            } catch (error) {
+                // --- THIS IS THE PART THAT WILL RUN ON A *REAL* ERROR ---
+                console.error("API Fetch Failed:", error.message);
+                
+                apiErrorBox.style.display = 'block';
+                
+                const errorTitle = apiErrorBox.querySelector('#apiErrorTitle');
+                const errorP1 = apiErrorBox.querySelector('#apiErrorP1');
+                const errorP2 = apiErrorBox.querySelector('#apiErrorP2');
+                
+                errorTitle.textContent = "API Call Failed";
+                
+                if (error.message.includes("Failed to fetch")) {
+                    errorP1.innerHTML = 'The request to the Polygon API was <span class="font-bold">blocked by your browser\'s security rules (CORS policy)</span>. This is a fundamental web security feature.';
+                    errorP2.textContent = 'This app cannot scan the live chain from a local file. Please use Section 2 to do the math manually.';
+                } else if (error.message.includes("401")) {
+                    errorP1.innerHTML = 'The API call failed with a <span class="font-bold">401 Unauthorized</span> error.';
+                    errorP2.textContent = 'Please check that your Polygon API Key is correct and has the necessary permissions.';
+                } else {
+                    errorP1.innerHTML = error.message;
+                    errorP2.textContent = 'Please check the console (F12) for more information and ensure your API key is valid.';
+                }
+
+                fetchButton.textContent = "Find 0DTE Options";
+                fetchButton.disabled = false;
+            }
+        }
+
+        // --- Calculation Logic ---
+        function calculate() {
+            // 1. Read all input values from Section 2
+            const targetPerSide = parseFloat(targetPerSideInput.value); // e.g., 2324
+            const putPrice = parseFloat(putPriceInput.value);
+            const callPrice = parseFloat(callPriceInput.value);
+            const putStrike = putStrikeInput.value;
+            const callStrike = callStrikeInput.value;
+
+            // Handle invalid numbers
+            if (isNaN(putPrice) || putPrice <= 0 || isNaN(callPrice) || callPrice <= 0 || isNaN(targetPerSide) || targetPerSide <= 0) {
+                // Reset outputs if prices are invalid
+                putQtyOutput.textContent = '---';
+                putCreditOutput.textContent = '$0.00';
+                callQtyOutput.textContent = '---';
+                callCreditOutput.textContent = '$0.00';
+                totalCreditOutput.textContent = '$0.00';
+                ratioOutput.textContent = 'Invalid Input';
+                return;
+            }
+
+            // 2. THE CORE LOGIC:
+            // Premium per contract = Price * 100 shares
+            const putCreditPerContract = putPrice * 100;
+            const callCreditPerContract = callPrice * 100;
+            
+            // --- MATH FIX: Qty = Target Credit / (Price * 100) ---
+            // Qty = Target $ / ($ per contract)
+            // e.g., 2324 / (1.05 * 100) = 22.1... -> 22 contracts. This is correct.
+            const putQty = Math.round(targetPerSide / putCreditPerContract);
+            const callQty = Math.round(targetPerSide / callCreditPerContract);
+            
+            // 3. Calculate actual totals
+            const actualPutCredit = putQty * putCreditPerContract;
+            const actualCallCredit = callQty * callCreditPerContract;
+            const actualTotalCredit = actualPutCredit + actualCallCredit;
+
+            // 4. Update the UI (DOM)
+            // Format numbers with commas for readability
+            const formatter = new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'USD',
+            });
+
+            putStrikeOutput.textContent = `PUTS @ ${putStrike}`;
+            putQtyOutput.textContent = putQty;
+            putCreditOutput.textContent = formatter.format(actualPutCredit);
+            
+            callStrikeOutput.textContent = `CALLS @ ${callStrike}`;
+            callQtyOutput.textContent = callQty;
+            callCreditOutput.textContent = formatter.format(actualCallCredit);
+            
+            totalCreditOutput.textContent = formatter.format(actualTotalCredit);
+            ratioOutput.textContent = `${putQty} Puts : ${callQty} Calls`;
+        }
+        
+        function updateTargetPriceLabel() {
+            targetPriceLabel.textContent = `$${parseFloat(targetPriceInput.value).toFixed(2)}`;
+        }
+
+        // --- Event Listeners ---
+        // Section 1
+        fetchButton.addEventListener('click', fetchPrices);
+        targetPriceInput.addEventListener('input', updateTargetPriceLabel);
+
+        // Section 2
+        // We want to re-calculate whenever any input in Section 2 changes
+        [targetPerSideInput, putPriceInput, putStrikeInput, callPriceInput, callStrikeInput].forEach(input => {
+             input.addEventListener('input', calculate);
+        });
+
+        // Run the calculation on page load with the default values
+        calculate();
+        updateTargetPriceLabel(); // Also update label on load
+    </script>
+</body>
+</html>
